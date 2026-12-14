@@ -28,6 +28,7 @@ EasyBuild support for installing software with Meson & Ninja.
 @author: Kenneth Hoste (Ghent University)
 """
 
+import easybuild.tools.environment as env
 from easybuild.tools import LooseVersion
 from easybuild.framework.easyblock import EasyBlock
 from easybuild.framework.easyconfig import CUSTOM
@@ -79,11 +80,10 @@ class MesonNinja(EasyBlock):
         """
         Configure with Meson.
         """
-        # make sure both Meson and Ninja are included as build dependencies
-        build_dep_names = [d['name'] for d in self.cfg.builddependencies()]
+        # make sure both Meson and Ninja are available
         for tool in ['Ninja', 'Meson']:
-            if tool not in build_dep_names:
-                raise EasyBuildError("%s not included as build dependency", tool)
+            if get_software_version(tool) is None:
+                raise EasyBuildError("No %s recognised by EasyBuild found in the environment.", tool)
             cmd = tool.lower()
             if not which(cmd):
                 raise EasyBuildError("'%s' command not found", cmd)
@@ -151,6 +151,11 @@ class MesonNinja(EasyBlock):
         """
         Run tests using Ninja.
         """
+        # Meson by default determines test thread count on physical cores, potentially resulting in oversubscription
+        # Make Meson's test respect the parallelism set by EasyBuild instead
+        # See https://github.com/easybuilders/easybuild-easyconfigs/pull/27499#issuecomment-7132501439
+        env.setvar('MESON_TESTTHREADS', str(self.cfg.parallel))
+
         if self.cfg['runtest']:
             cmd = "%s %s %s" % (self.cfg['pretestopts'], self.cfg['runtest'], self.cfg['testopts'])
             res = run_shell_cmd(cmd)
